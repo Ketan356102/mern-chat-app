@@ -25,7 +25,7 @@ const __dirname1 = path.resolve();
 if (process.env.NODE_ENV === "production") {
   app.use(express.static(path.join(__dirname1, "/client/build")));
 
-  app.get( (req, res) =>
+  app.get((req, res) =>
     res.sendFile(path.resolve(__dirname1, "client", "build", "index.html"))
   );
 } else {
@@ -39,7 +39,7 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000
 const server = app.listen(PORT, () => {
-    console.log(`Server is running on PORT ${PORT}`.yellow.bold)
+  console.log(`Server is running on PORT ${PORT}`.yellow.bold)
 })
 
 
@@ -76,9 +76,59 @@ io.on("connection", (socket) => {
       socket.in(user._id).emit("message recieved", newMessageRecieved);
     });
   });
+  socket.on("delete message", ({ chatId, deletedMessage }) => {
+    socket.to(chatId).emit("message deleted", deletedMessage);
+  });
 
-  socket.off("setup", () => {
-    console.log("USER DISCONNECTED");
-    socket.leave(userData._id);
+
+  // ==============================
+  // WEBRTC CALL SIGNALING
+  // ==============================
+
+  // Send call invitation
+  socket.on("call-user", ({ to, offer, from, callerName, callType }) => {
+    console.log("Calling user:", to);
+
+    io.to(String(to)).emit("incoming-call", {
+      from,
+      offer,
+      callerName,
+      callType,
+    });
+  });
+
+  // Send answer to caller
+  socket.on("answer-call", ({ to, answer }) => {
+    console.log("Call answered by:", socket.id);
+
+    io.to(String(to)).emit("call-answered", {
+      answer,
+    });
+  });
+
+  // Exchange ICE candidates
+  socket.on("ice-candidate", ({ to, candidate }) => {
+    io.to(String(to)).emit("ice-candidate", {
+      candidate,
+    });
+  });
+
+  // Reject incoming call
+  socket.on("reject-call", ({ to }) => {
+    console.log("Call rejected. Notifying:", to);
+
+    io.to(String(to)).emit("call-rejected");
+  });
+
+  // End active call
+  socket.on("end-call", ({ to }) => {
+    console.log("Call ended. Notifying:", to);
+
+    io.to(String(to)).emit("call-ended");
+  });
+
+  // Handle disconnection
+  socket.on("disconnect", () => {
+    console.log("User disconnected:", socket.id);
   });
 });

@@ -48,4 +48,79 @@ const sendMessage = asyncHandler(async (req, res) => {
     }
 });
 
-module.exports = { allMessages, sendMessage };
+// Delete message for me
+const deleteMessageForMe = asyncHandler(async (req, res) => {
+    const { messageId } = req.params;
+
+    const message = await Message.findById(messageId);
+
+    if (!message) {
+        return res.status(404).json({
+            message: "Message not found",
+        });
+    }
+    const chat = await Chat.findOne({
+        _id: message.chat,
+        users: req.user._id,
+    });
+    if (!chat) {
+        return res.status(403).json({
+            message: "You are not a participant of this chat",
+        });
+    }
+    await Message.findByIdAndUpdate(messageId, {
+        $addToSet: {
+            deletedFor: req.user._id,
+        },
+    });
+    res.json({
+        message: "Message deleted for you",
+    });
+});
+// Delete message for everyone
+const deleteMessageForEveryone = asyncHandler(async (req, res) => {
+    const { messageId } = req.params;
+
+    const message = await Message.findById(messageId);
+
+    if (!message) {
+        return res.status(404).json({
+            message: "Message not found",
+        });
+    }
+
+    const chat = await Chat.findOne({
+        _id: message.chat,
+        users: req.user._id,
+    });
+
+    if (!chat) {
+        return res.status(403).json({
+            message: "You are not a participant of this chat",
+        });
+    }
+
+    // Only the original sender can delete for everyone
+    if (message.sender.toString() !== req.user._id.toString()) {
+        return res.status(403).json({
+            message: "Only the sender can delete this message",
+        });
+    }
+
+    if (message.isDeleted) {
+        return res.status(400).json({
+            message: "Message is already deleted",
+        });
+    }
+
+    message.content = "This message was deleted";
+    message.isDeleted = true;
+
+    await message.save();
+
+    res.json({
+        message: "Message deleted for everyone",
+        deletedMessage: message,
+    });
+});
+module.exports = { allMessages, sendMessage, deleteMessageForMe, deleteMessageForEveryone };
