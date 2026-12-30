@@ -296,7 +296,6 @@ npm run dev
 
 Open the frontend URL displayed in your terminal.
 
-*Adjust commands, environment variable names and ports to match your actual implementation.*
 
 ## Engineering Highlights
 
