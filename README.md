@@ -59,7 +59,11 @@ Socket.IO powers real-time messaging, typing indicators and signalling, while We
 
 ### Authentication
 
+### Login
+
 ![Converxa Chat Dashboard](screenshots/Auth.png)
+
+### SignUp
 
 ![Converxa Chat Dashboard](screenshots/SignUp.png)
 
