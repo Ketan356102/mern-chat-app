@@ -77,7 +77,7 @@ Socket.IO powers real-time messaging, typing indicators and signalling, while We
 
 ### Audio / Video Calling
 
-![Converxa Video Call](docs/screenshots/video-call.png)
+![Converxa Chat Dashboard](screenshots/Audio.png)
 
 ## User Flow
 
