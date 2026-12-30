@@ -65,7 +65,7 @@ Socket.IO powers real-time messaging, typing indicators and signalling, while We
 
 ### Main Chat Dashboard
 
-![Converxa Chat Dashboard](screenshots/One to One Chat.png)
+![Converxa Chat Dashboard](screenshots/One%20to%20One%20Chat.png)
 
 ### Individual Conversation
 
@@ -73,7 +73,7 @@ Socket.IO powers real-time messaging, typing indicators and signalling, while We
 
 ### Group Conversation
 
-![Converxa Group Chat](docs/screenshots/group-chat.png)
+![Converxa Chat Dashboard](screenshots/GroupChat.png)
 
 ### Audio / Video Calling
 
