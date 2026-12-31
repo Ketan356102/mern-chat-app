@@ -22,6 +22,10 @@ import {
   Flex,
   Avatar,
   Icon,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
 } from "@chakra-ui/react";
 
 import {
@@ -29,6 +33,7 @@ import {
   PhoneIcon,
   SearchIcon,
   HamburgerIcon,
+  DeleteIcon,
 } from "@chakra-ui/icons";
 
 import io from "socket.io-client";
@@ -36,7 +41,7 @@ import io from "socket.io-client";
 const ENDPOINT =
   process.env.REACT_APP_BACKEND_URL ||
   window.location.origin;
-  
+
 var socket, selectedChatCompare;
 
 const SingleChat = ({ fetchAgain, setFetchAgain }) => {
@@ -46,6 +51,9 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
   const [socketConnected, setSocketConnected] = useState(false);
   const [typing, setTyping] = useState(false);
   const [istyping, setIsTyping] = useState(false);
+
+  // Message selection
+  const [selectedMessageIds, setSelectedMessageIds] = useState([]);
 
   // WebRTC call states
   const [callStatus, setCallStatus] = useState("idle");
@@ -116,6 +124,142 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }
   };
 
+  // Select or deselect a message
+  const toggleMessageSelection = (messageId) => {
+    setSelectedMessageIds((prev) =>
+      prev.includes(messageId)
+        ? prev.filter((id) => id !== messageId)
+        : [...prev, messageId]
+    );
+  };
+
+  // Cancel message selection
+  const cancelMessageSelection = () => {
+    setSelectedMessageIds([]);
+  };
+
+  // Delete selected messages for me
+  const deleteSelectedMessagesForMe = async () => {
+    if (selectedMessageIds.length === 0) return;
+
+    try {
+      const config = {
+        headers: {
+          Authorization: `Bearer ${user.token}`,
+        },
+      };
+
+      const idsToDelete = [...selectedMessageIds];
+
+      await Promise.all(
+        idsToDelete.map((messageId) =>
+          axios.delete(`/api/message/${messageId}/me`, config)
+        )
+      );
+
+      setMessages((prevMessages) =>
+        prevMessages.filter(
+          (message) => !idsToDelete.includes(message._id)
+        )
+      );
+
+      setSelectedMessageIds([]);
+
+      toast({
+        title: "Messages deleted for you",
+        status: "success",
+        duration: 2000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error("Delete messages for me error:", error);
+
+      toast({
+        title: "Failed to delete messages",
+        description: "Please try again.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+  };
+
+  // Check whether every selected message belongs to current user
+  const canDeleteSelectedForEveryone =
+    selectedMessageIds.length > 0 &&
+    selectedMessageIds.every((messageId) =>
+      messages.some(
+        (message) =>
+          message._id === messageId &&
+          message.sender?._id === user._id
+      )
+    );
+
+  // Delete selected messages for everyone
+  const deleteSelectedMessagesForEveryone = async () => {
+    if (
+      selectedMessageIds.length === 0 ||
+      !canDeleteSelectedForEveryone
+    ) {
+      return;
+    }
+
+    try {
+      const config = {
+        headers: {
+          Authorization: `Bearer ${user.token}`,
+        },
+      };
+
+      const idsToDelete = [...selectedMessageIds];
+
+      const responses = await Promise.all(
+        idsToDelete.map((messageId) =>
+          axios.delete(
+            `/api/message/${messageId}/everyone`,
+            config
+          )
+        )
+      );
+
+      const deletedMessages = new Map();
+
+      idsToDelete.forEach((messageId, index) => {
+        deletedMessages.set(
+          messageId,
+          responses[index].data.deletedMessage
+        );
+      });
+
+      setMessages((prevMessages) =>
+        prevMessages.map((message) =>
+          deletedMessages.has(message._id)
+            ? deletedMessages.get(message._id)
+            : message
+        )
+      );
+
+      setSelectedMessageIds([]);
+
+      toast({
+        title: "Messages deleted for everyone",
+        status: "success",
+        duration: 2000,
+        isClosable: true,
+      });
+    } catch (error) {
+      console.error("Delete messages for everyone error:", error);
+
+      toast({
+        title: "Failed to delete messages",
+        description: "Please try again.",
+        status: "error",
+        duration: 3000,
+        isClosable: true,
+      });
+    }
+  };
+
   // Send message
   const sendMessage = async (event) => {
     if (
@@ -160,72 +304,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     }
   };
 
-  // Delete message for me
-  const deleteMessageForMe = async (messageId) => {
-    try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-
-      await axios.delete(`/api/message/${messageId}/me`, config);
-
-      setMessages((prevMessages) =>
-        prevMessages.filter((message) => message._id !== messageId)
-      );
-
-      toast({
-        title: "Message deleted for you",
-        status: "success",
-        duration: 2000,
-        isClosable: true,
-      });
-    } catch (error) {
-      toast({
-        title: "Failed to delete message",
-        status: "error",
-        duration: 3000,
-      });
-    }
-  };
-
-  // Delete message for everyone
-  const deleteMessageForEveryone = async (messageId) => {
-    try {
-      const config = {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
-      };
-
-      const { data } = await axios.delete(
-        `/api/message/${messageId}/everyone`,
-        config
-      );
-
-      setMessages((prevMessages) =>
-        prevMessages.map((message) =>
-          message._id === messageId ? data.deletedMessage : message
-        )
-      );
-
-      toast({
-        title: "Message deleted for everyone",
-        status: "success",
-        duration: 2000,
-        isClosable: true,
-      });
-    } catch (error) {
-      toast({
-        title: "Failed to delete message",
-        status: "error",
-        duration: 3000,
-      });
-    }
-  };
-
-  // Stop camera and microphone and close the peer connection
+  // Stop camera and microphone and close peer connection
   const cleanupCall = () => {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => {
@@ -256,20 +335,17 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
     peerConnectionRef.current = peer;
 
-    // Add local audio/video tracks
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => {
         peer.addTrack(track, localStreamRef.current);
       });
     }
 
-    // Receive remote audio/video
     peer.ontrack = (event) => {
       setRemoteStream(event.streams[0]);
       setCallStatus("connected");
     };
 
-    // Send ICE candidates to the other user
     peer.onicecandidate = (event) => {
       if (event.candidate && socket) {
         socket.emit("ice-candidate", {
@@ -279,7 +355,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       }
     };
 
-    // Monitor connection status
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === "connected") {
         setCallStatus("connected");
@@ -326,7 +401,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
         throw new Error("Receiver not found");
       }
 
-      // Request microphone and optionally camera permission
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: callType === "video",
@@ -341,7 +415,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
       const peer = createPeerConnection(receiver._id);
 
-      // Create and send offer
       const offer = await peer.createOffer();
 
       await peer.setLocalDescription(offer);
@@ -384,12 +457,10 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
       const peer = createPeerConnection(incomingCall.from);
 
-      // Set caller's offer
       await peer.setRemoteDescription(
         new RTCSessionDescription(incomingCall.offer)
       );
 
-      // Add any ICE candidates received before the offer was ready
       for (const candidate of pendingCandidatesRef.current) {
         await peer.addIceCandidate(
           new RTCIceCandidate(candidate)
@@ -398,7 +469,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
       pendingCandidatesRef.current = [];
 
-      // Create and send answer
       const answer = await peer.createAnswer();
 
       await peer.setLocalDescription(answer);
@@ -445,7 +515,7 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
     cleanupCall();
   };
 
-  // Attach media streams to video/audio elements
+  // Attach media streams
   useEffect(() => {
     if (localVideoRef.current) {
       localVideoRef.current.srcObject = localStream;
@@ -478,7 +548,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       setIsTyping(false);
     });
 
-    // Handle incoming messages
     const handleMessageReceived = (newMessageReceived) => {
       if (
         !selectedChatCompare ||
@@ -507,12 +576,10 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
     socket.on("message recieved", handleMessageReceived);
 
-    // Incoming call
     socket.on("incoming-call", (callData) => {
       setIncomingCall(callData);
     });
 
-    // Caller receives answer
     socket.on("call-answered", async ({ answer }) => {
       try {
         if (!peerConnectionRef.current) return;
@@ -523,7 +590,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
         setCallStatus("connecting");
 
-        // Add queued ICE candidates
         for (const candidate of pendingCandidatesRef.current) {
           await peerConnectionRef.current.addIceCandidate(
             new RTCIceCandidate(candidate)
@@ -536,7 +602,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       }
     });
 
-    // Receive ICE candidates
     socket.on("ice-candidate", async ({ candidate }) => {
       try {
         if (peerConnectionRef.current?.remoteDescription) {
@@ -551,7 +616,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       }
     });
 
-    // Other user rejected the call
     socket.on("call-rejected", () => {
       cleanupCall();
 
@@ -561,7 +625,6 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
       });
     });
 
-    // Other user ended the call
     socket.on("call-ended", () => {
       cleanupCall();
 
@@ -592,6 +655,8 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
   // Fetch messages when selected chat changes
   useEffect(() => {
+    setSelectedMessageIds([]);
+
     if (selectedChat) {
       fetchMessages();
     } else {
@@ -698,6 +763,52 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 
             {/* Header buttons */}
             <Flex align="center" gap={{ base: 1, md: 3 }}>
+              {/* Message selection and deletion toolbar */}
+              {selectedMessageIds.length > 0 && (
+                <>
+                  <Text
+                    fontSize="sm"
+                    fontWeight="semibold"
+                    whiteSpace="nowrap"
+                  >
+                    {selectedMessageIds.length} selected
+                  </Text>
+
+                  <Menu>
+                    <MenuButton
+                      as={IconButton}
+                      aria-label="Delete selected messages"
+                      icon={<DeleteIcon />}
+                      colorScheme="red"
+                      variant="ghost"
+                    />
+
+                    <MenuList zIndex={10}>
+                      <MenuItem
+                        icon={<DeleteIcon />}
+                        onClick={deleteSelectedMessagesForMe}
+                      >
+                        Delete for me
+                      </MenuItem>
+
+                      <MenuItem
+                        icon={<DeleteIcon />}
+                        onClick={deleteSelectedMessagesForEveryone}
+                        isDisabled={!canDeleteSelectedForEveryone}
+                      >
+                        Delete for everyone
+                      </MenuItem>
+
+                      <MenuItem
+                        onClick={cancelMessageSelection}
+                      >
+                        Cancel selection
+                      </MenuItem>
+                    </MenuList>
+                  </Menu>
+                </>
+              )}
+
               <IconButton
                 aria-label="Video call"
                 variant="ghost"
@@ -882,8 +993,8 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
               <div className="messages">
                 <ScrollableChat
                   messages={messages}
-                  deleteMessageForMe={deleteMessageForMe}
-                  deleteMessageForEveryone={deleteMessageForEveryone}
+                  selectedMessageIds={selectedMessageIds}
+                  onToggleMessage={toggleMessageSelection}
                 />
               </div>
             )}
@@ -938,3 +1049,4 @@ const SingleChat = ({ fetchAgain, setFetchAgain }) => {
 };
 
 export default SingleChat;
+
