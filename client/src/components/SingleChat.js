@@ -33,8 +33,10 @@ import {
 
 import io from "socket.io-client";
 
-const ENDPOINT = "http://localhost:5000";
-
+const ENDPOINT =
+  process.env.REACT_APP_BACKEND_URL ||
+  window.location.origin;
+  
 var socket, selectedChatCompare;
 
 const SingleChat = ({ fetchAgain, setFetchAgain }) => {
